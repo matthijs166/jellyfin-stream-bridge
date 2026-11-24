@@ -4,7 +4,7 @@ const config = require("../config.json");
 const jellyfin = require("./jellyfin");
 const chromecast = require("./chromecast");
 const { requireControllerKey } = require("./auth");
-const { playItem, changeSubtitle, getBurnedSubtitleIndex, clearPlayback, stopPlayback } = require("./castPlayback");
+const { playItem, changeSubtitle, getBurnedSubtitleIndex, selectDevice, stopPlayback, shutdownPlayback } = require("./castPlayback");
 
 const app = express();
 app.use(express.json());
@@ -47,16 +47,15 @@ app.get("/api/item/:id", async (req, res) => {
 
 // --- Chromecast control ---------------------------------------------
 
-app.post("/cast/select", (req, res) => {
+app.post("/cast/select", async (req, res) => {
   const { name, host } = req.body;
   if (!name || !host) return res.status(400).json({ error: "name and host required" });
 
   try {
-    clearPlayback();
+    await selectDevice({ name, host });
   } catch (err) {
-    return res.status(409).json({ error: err.message });
+    return res.status(502).json({ error: err.message });
   }
-  chromecast.selectDevice({ name, host });
   res.json({ ok: true });
 });
 
@@ -126,11 +125,44 @@ app.get("/cast/status", async (req, res) => {
   res.json({ ...status, burnedSubtitleStreamIndex: getBurnedSubtitleIndex(status) });
 });
 
-if (require.main === module) {
-  const port = config.controller.port || 8097;
-  app.listen(port, () => {
+function startServer() {
+  const port = config.controller.port ?? 8097;
+  const server = app.listen(port, () => {
     console.log(`Jellyfin Cast Controller listening on http://0.0.0.0:${port}`);
   });
+  let shutdownStarted = false;
+  const shutdown = async signal => {
+    if (shutdownStarted) return;
+    shutdownStarted = true;
+    console.log(`Received ${signal}; stopping playback and Jellyfin transcodes`);
+    const closed = new Promise((resolve, reject) => {
+      server.close(err => err ? reject(err) : resolve());
+    });
+    server.closeIdleConnections?.();
+    const closeTimer = setTimeout(() => {
+      console.error("Timed out waiting for HTTP connections to close");
+      server.closeAllConnections?.();
+    }, 10000);
+    try {
+      await shutdownPlayback();
+    } catch (err) {
+      console.error("Shutdown cleanup failed:", err.message);
+      process.exitCode = 1;
+    }
+    try {
+      await closed;
+    } catch (err) {
+      console.error("Could not close the HTTP server:", err.message);
+      process.exitCode = 1;
+    }
+    clearTimeout(closeTimer);
+  };
+  process.on("SIGINT", () => shutdown("SIGINT"));
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+  return server;
 }
 
+if (require.main === module) startServer();
+
+app.startServer = startServer;
 module.exports = app;

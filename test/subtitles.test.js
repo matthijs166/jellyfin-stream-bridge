@@ -23,6 +23,8 @@ const jellyfin = {
   toBcp47Language: language => ({ eng: "en", fra: "fr" })[language]
 };
 const chromecast = {
+  onStatus: () => {},
+  selectDevice: () => {},
   getStatus: async options => {
     assert.equal(options.requireFresh, true);
     return status;
@@ -110,7 +112,7 @@ test("rejects overlapping playback changes and clears state on stop", async () =
     const first = playback.changeSubtitle(2);
     await new Promise(resolve => setImmediate(resolve));
     await assert.rejects(playback.changeSubtitle(3), /already in progress/);
-    assert.throws(() => playback.clearPlayback(), /already in progress/);
+    await assert.rejects(playback.selectDevice({ name: "Cast", host: "127.0.0.1" }), /already in progress/);
     finish(status);
     await first;
   } finally {

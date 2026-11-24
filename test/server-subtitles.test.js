@@ -21,6 +21,7 @@ test("subtitle API switches between text, image and off while preserving playbac
     toBcp47Language: () => "en"
   };
   const chromecast = {
+    onStatus: () => {},
     getStatus: async () => status,
     playUrl: async (url, mime, metadata, options) => {
       calls.push(["load", options]);

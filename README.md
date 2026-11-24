@@ -32,4 +32,9 @@ reloads the stream at the current position and preserves the paused state.
 The controller key protects the API, but the service uses HTTP. Jellyfin image
 and stream URLs contain the API token and are sent to the browser or Chromecast.
 Use it only on a trusted network; do not expose it directly to the internet.
-Playback from the web remote is not reported back to Jellyfin.
+Playback progress from the web remote is not reported back to Jellyfin.
+
+The controller stops its Jellyfin transcodes when playback ends, the device or
+item changes, or the server receives SIGINT/SIGTERM. Graceful server shutdown
+also stops the Chromecast playback. A forced termination or network failure can
+prevent cleanup; Jellyfin's own transcode timeout then applies.

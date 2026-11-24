@@ -1,6 +1,7 @@
 const { Jellyfin } = require("@jellyfin/sdk");
 const { getLibraryApi } = require("@jellyfin/sdk/lib/utils/api/library-api");
 const { getMediaInfoApi } = require("@jellyfin/sdk/lib/utils/api/media-info-api");
+const { getSessionApi } = require("@jellyfin/sdk/lib/utils/api/session-api");
 const { getImageApi } = require("@jellyfin/sdk/lib/utils/api/image-api");
 const config = require("../config.json");
 
@@ -82,6 +83,15 @@ async function getItemDetails(itemId, mediaSourceId) {
 // Jellyfin converts supported text subtitles to WebVTT at this URL.
 function getSubtitleUrl(itemId, mediaSourceId, streamIndex) {
   return withApiToken(`${JELLYFIN_URL}/Videos/${itemId}/${mediaSourceId}/Subtitles/${streamIndex}/Stream.vtt`);
+}
+
+async function stopTranscoding(playSessionId) {
+  if (typeof playSessionId !== "string" || !playSessionId.trim()) {
+    throw new Error("Cannot stop a transcode without its Jellyfin play session ID");
+  }
+  await getSessionApi(api).reportPlaybackStopped({
+    playbackStopInfo: { PlaySessionId: playSessionId, Failed: true }
+  }, { timeout: 15000 });
 }
 
 async function getLibraryItems() {
@@ -254,8 +264,12 @@ async function resolvePlaybackUrl(itemId, { mediaSourceId, burnSubtitleStreamInd
     };
   }
   if (source.TranscodingUrl) {
+    if (typeof data.PlaySessionId !== "string" || !data.PlaySessionId.trim()) {
+      throw new Error("Jellyfin did not provide a play session ID for the transcode");
+    }
     // Always re-encode the video: copied H.264 can crash the Chromecast receiver.
     const transcodingUrl = new URL(`${JELLYFIN_URL}${source.TranscodingUrl}`);
+    transcodingUrl.searchParams.set("PlaySessionId", data.PlaySessionId);
     transcodingUrl.searchParams.set("AllowVideoStreamCopy", "false");
     if (burnSubtitle && transcodingUrl.searchParams.get("SubtitleMethod")?.toLowerCase() !== "encode") {
       throw new Error("Jellyfin did not provide a stream with the selected subtitle burned in");
@@ -266,20 +280,22 @@ async function resolvePlaybackUrl(itemId, { mediaSourceId, burnSubtitleStreamInd
       const values = packedParams.split(";");
       if (values[7]) {
         values[7] = String(subtitleIndex);
-        transcodingUrl.searchParams.set("Params", values.join(";"));
       }
+      if (values[20]) values[20] = data.PlaySessionId;
+      transcodingUrl.searchParams.set("Params", values.join(";"));
     }
     return {
       streamUrl: withApiToken(transcodingUrl.toString()),
       mimeType: "application/x-mpegURL",
       playSessionId: data.PlaySessionId,
-      mediaSourceId: source.Id
+      mediaSourceId: source.Id,
+      isTranscoding: true
     };
   }
   throw new Error("Jellyfin could not direct-play or transcode this item for Chromecast");
 }
 
 module.exports = {
-  getLibraryItems, resolvePlaybackUrl, getItemDetails, getSubtitleUrl,
+  getLibraryItems, resolvePlaybackUrl, getItemDetails, getSubtitleUrl, stopTranscoding,
   toBcp47Language, JELLYFIN_URL
 };

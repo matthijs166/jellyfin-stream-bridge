@@ -8,6 +8,7 @@ let client = null;
 let player = null;
 let lastStatus = null;
 let currentDevice = null; // { name, host } of the device selected by the user
+let statusListener = null;
 
 // Browses the network for `timeoutMs` and returns every Chromecast found.
 function discoverDevices(timeoutMs = 4000) {
@@ -77,12 +78,17 @@ function connect(device) {
 
         player.on("status", status => {
           lastStatus = status;
+          if (statusListener) statusListener(status);
         });
 
         resolve(player);
       });
     });
   });
+}
+
+function onStatus(listener) {
+  statusListener = listener;
 }
 
 // Sets the cast target chosen by the user, dropping any existing session.
@@ -241,4 +247,4 @@ async function getStatus({ requireFresh = false } = {}) {
   };
 }
 
-module.exports = { playUrl, pause, resume, stop, seek, setActiveTracks, getStatus, discoverDevices, selectDevice };
+module.exports = { playUrl, pause, resume, stop, seek, setActiveTracks, getStatus, discoverDevices, selectDevice, onStatus };

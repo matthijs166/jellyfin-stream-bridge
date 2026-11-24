@@ -14,6 +14,7 @@ test("web remote selects a device and resolves an item before casting", async ()
     getItemDetails: async () => ({ name: "Film", imageUrl: "http://jellyfin/image", subtitleStreams: [] })
   };
   const chromecast = {
+    onStatus: () => {},
     getStatus: async () => ({ device: "Default Chromecast" }),
     selectDevice: device => calls.push(["select", device]),
     playUrl: async (...args) => {
