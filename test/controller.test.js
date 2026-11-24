@@ -6,7 +6,10 @@ test("web remote selects a device and resolves an item before casting", async ()
   const calls = [];
   const config = { controller: { key: "test-key", port: 8097 } };
   const jellyfin = {
-    getLibraryItems: async () => [{ id: "item-1", name: "Film" }],
+    getLibraryItems: async options => {
+      calls.push(["library", options]);
+      return [{ id: "item-1", name: "Film" }];
+    },
     resolvePlaybackUrl: async id => {
       calls.push(["resolve", id]);
       return { streamUrl: "http://jellyfin/stream", mimeType: "video/mp4", mediaSourceId: "source-1" };
@@ -42,6 +45,9 @@ test("web remote selects a device and resolves an item before casting", async ()
   const headers = { "x-controller-key": "test-key", "Content-Type": "application/json" };
   try {
     assert.equal((await fetch(`${base}/api/library`)).status, 401);
+    const libraryResponse = await fetch(`${base}/api/library?parentId=series&search=%20pilot%20`, { headers });
+    assert.deepEqual(await libraryResponse.json(), [{ id: "item-1", name: "Film" }]);
+    assert.equal((await fetch(`${base}/api/library?parentId=a&parentId=b`, { headers })).status, 400);
     const configResponse = await fetch(`${base}/api/config`, { headers });
     assert.deepEqual(await configResponse.json(), { chromecastName: "Default Chromecast" });
     const device = { name: "Living room", host: "192.0.2.1" };
@@ -54,6 +60,7 @@ test("web remote selects a device and resolves an item before casting", async ()
 
     assert.deepEqual(await response.json(), { ok: true, status: { playerState: "PLAYING" } });
     assert.deepEqual(calls, [
+      ["library", { parentId: "series", searchTerm: "pilot" }],
       ["select", device],
       ["resolve", "item-1"],
       ["play", "http://jellyfin/stream", "video/mp4",

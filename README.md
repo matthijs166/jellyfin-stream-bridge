@@ -19,7 +19,9 @@ and subtitles.
    ```
 
 3. Open `http://<controller-ip>:8097`, enter the controller key, and select a
-   Chromecast from the device picker. Click a library item to play it. If no
+Chromecast from the device picker. Open collection, series, and season folders
+to browse their contents, or search the whole library. Click a movie or episode
+to play it. If no
    device is selected, the controller searches for the configured default name.
 
 Run `pnpm test` for the controller tests.

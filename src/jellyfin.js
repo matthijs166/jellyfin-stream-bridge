@@ -94,19 +94,38 @@ async function stopTranscoding(playSessionId) {
   }, { timeout: 15000 });
 }
 
-async function getLibraryItems() {
-  const { data } = await getLibraryApi(api).getItems({
-    userId: USER_ID,
-    recursive: true,
-    includeItemTypes: ["Movie", "Episode"],
-    fields: ["ProductionYear", "SeriesName"],
-    sortBy: ["SortName"],
-    sortOrder: ["Ascending"],
-    limit: 500
-  });
+async function getLibraryItems({ parentId, searchTerm } = {}) {
+  const items = [];
+  const limit = 500;
+  let page;
+  let total;
+  do {
+    const { data } = await getLibraryApi(api).getItems({
+      userId: USER_ID,
+      parentId: searchTerm ? undefined : parentId,
+      recursive: !!searchTerm || !parentId,
+      searchTerm: searchTerm || undefined,
+      includeItemTypes: searchTerm
+        ? ["BoxSet", "Series", "Season", "Movie", "Episode"]
+        : parentId
+          ? ["BoxSet", "Series", "Season", "Movie", "Episode"]
+          : ["BoxSet", "Series", "Movie"],
+      fields: ["ProductionYear", "SeriesName"],
+      sortBy: parentId && !searchTerm ? ["IndexNumber", "SortName"] : ["SortName"],
+      sortOrder: ["Ascending"],
+      startIndex: items.length,
+      limit
+    });
+    page = data.Items || [];
+    total = data.TotalRecordCount;
+    items.push(...page);
+    if (!page.length && total != null && items.length < total) {
+      throw new Error("Jellyfin returned an incomplete library page");
+    }
+  } while (total != null ? items.length < total : page.length === limit);
   const imageApi = getImageApi(api);
 
-  return (data.Items || []).map(item => ({
+  return items.map(item => ({
     id: item.Id,
     name: item.Name,
     type: item.Type,

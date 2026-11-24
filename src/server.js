@@ -29,7 +29,12 @@ app.get("/api/devices", async (req, res) => {
 
 app.get("/api/library", async (req, res) => {
   try {
-    const items = await jellyfin.getLibraryItems();
+    const { parentId, search } = req.query;
+    if ((parentId !== undefined && typeof parentId !== "string") ||
+        (search !== undefined && typeof search !== "string")) {
+      return res.status(400).json({ error: "parentId and search must be strings" });
+    }
+    const items = await jellyfin.getLibraryItems({ parentId, searchTerm: search?.trim() });
     res.json(items);
   } catch (err) {
     res.status(502).json({ error: err.message });
