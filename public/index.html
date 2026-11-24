@@ -457,6 +457,17 @@ function navigateLibrary(depth) {
   loadLibrary();
 }
 
+function itemTitle(item) {
+  if (item.type !== "Episode" || !Number.isInteger(item.episodeNumber) || item.episodeNumber < 0) {
+    return item.name;
+  }
+  const episode = "E" + String(item.episodeNumber).padStart(2, "0");
+  const season = Number.isInteger(item.seasonNumber) && item.seasonNumber >= 0
+    ? "S" + String(item.seasonNumber).padStart(2, "0")
+    : "";
+  return season + episode + " - " + item.name;
+}
+
 function renderGrid() {
   const grid = document.getElementById("grid");
   grid.innerHTML = "";
@@ -484,10 +495,11 @@ function renderGrid() {
     .forEach(item => {
       const el = document.createElement("div");
       const folderType = { BoxSet: "Collection", Series: "Series", Season: "Season" }[item.type];
+      const title = itemTitle(item);
       el.className = "item";
       el.tabIndex = 0;
       el.setAttribute("role", "button");
-      el.setAttribute("aria-label", (folderType ? "Open " : "Play ") + item.name);
+      el.setAttribute("aria-label", (folderType ? "Open " : "Play ") + title);
       el.onclick = () => folderType ? openFolder(item) : play(item);
       el.onkeydown = event => {
         if (event.key === "Enter" || event.key === " ") {
@@ -506,7 +518,7 @@ function renderGrid() {
           ${folderType ? `<span class="folder-badge">${folderType} · Folder</span>` : ""}
         </div>
         <div class="meta">
-          <div class="name">${escapeHtml(item.name)}</div>
+          <div class="name">${escapeHtml(title)}</div>
           <div class="sub">${escapeHtml(sub)}</div>
         </div>`;
       grid.appendChild(el);
@@ -520,7 +532,8 @@ function escapeHtml(s) {
 }
 
 async function play(item) {
-  document.getElementById("nowPlaying").textContent = "Loading: " + item.name;
+  const title = itemTitle(item);
+  document.getElementById("nowPlaying").textContent = "Loading: " + title;
   document.getElementById("playbar").classList.add("active");
 
   currentMedia = { itemId: item.id, chapters: [], subtitleStreams: [], activeSubtitleIndex: null };
@@ -541,7 +554,7 @@ async function play(item) {
   const res = await fetch("/cast/play", {
     method: "POST",
     headers: headers({ "Content-Type": "application/json" }),
-    body: JSON.stringify({ itemId: item.id, title: item.name, imageUrl: item.imageUrl })
+    body: JSON.stringify({ itemId: item.id, title, imageUrl: item.imageUrl })
   });
 
   if (!res.ok) {
@@ -550,7 +563,7 @@ async function play(item) {
     return;
   }
 
-  document.getElementById("nowPlaying").textContent = "Playing: " + item.name;
+  document.getElementById("nowPlaying").textContent = "Playing: " + title;
 }
 
 async function cmd(action) {

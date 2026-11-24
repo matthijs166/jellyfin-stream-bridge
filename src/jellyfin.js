@@ -131,6 +131,8 @@ async function getLibraryItems({ parentId, searchTerm } = {}) {
     type: item.Type,
     year: item.ProductionYear || null,
     seriesName: item.SeriesName || null,
+    seasonNumber: item.ParentIndexNumber ?? null,
+    episodeNumber: item.IndexNumber ?? null,
     imageUrl: withApiToken(imageApi.getItemImageUrl(item, "Primary", { maxHeight: 450 }))
   }));
 }

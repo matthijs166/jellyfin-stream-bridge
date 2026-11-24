@@ -58,6 +58,16 @@ test("loads direct folder children and searches episodes across the library", as
   assert.ok(requests[1].includeItemTypes.includes("Episode"));
 });
 
+test("returns episode and season numbers, including specials", async () => {
+  getPage = () => ({
+    Items: [{ Id: "episode", Name: "Special", Type: "Episode", IndexNumber: 1, ParentIndexNumber: 0 }],
+    TotalRecordCount: 1
+  });
+  const [item] = await getLibraryItems({ parentId: "season" });
+  assert.equal(item.episodeNumber, 1);
+  assert.equal(item.seasonNumber, 0);
+});
+
 test("continues when Jellyfin caps page sizes and rejects incomplete results", async () => {
   requests.length = 0;
   getPage = ({ startIndex }) => ({
