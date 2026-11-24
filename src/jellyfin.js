@@ -32,6 +32,9 @@ async function validatePlaybackUser() {
   try {
     ({ data: user } = await getUserApi(api).getCurrentUser({ timeout: 15000 }));
   } catch (err) {
+    if (err.response?.status === 400) {
+      throw new Error("Jellyfin could not identify a user for this token (HTTP 400). Use a user access token, not a server API key; see the README.", { cause: err });
+    }
     if (err.response?.status === 401 || err.response?.status === 403) {
       throw new Error("Playback reporting requires a valid Jellyfin user access token (not a server API key)", { cause: err });
     }

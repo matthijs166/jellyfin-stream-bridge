@@ -43,6 +43,13 @@ authenticated request in your browser's developer tools). Treat it like a
 password and do not share it. The optional `userId`
 must match the token's user. If the token is revoked, supply a new one.
 
+To obtain the token in Jellyfin Web, sign in as the user whose progress should
+be saved, open browser developer tools, and inspect an authenticated request in
+the Network tab. Copy only the token value, not the entire header, into
+`jellyfin.apiToken` in `config.json`, then restart the controller. Never share
+the token. A 400 response from Jellyfin's `/Users/Me` normally means the token
+is not associated with a user, as with a dashboard-created server API key.
+
 While the controller is running, it reports playback start, position and pause
 state to Jellyfin roughly every 10 seconds, and reports the final position when
 playback stops or finishes. Jellyfin applies its own resume and watched

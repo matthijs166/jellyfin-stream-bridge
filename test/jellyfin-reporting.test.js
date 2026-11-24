@@ -5,12 +5,18 @@ const Module = require("node:module");
 
 test("Jellyfin SDK sends user-authenticated playback reports separately from transcode cleanup", async () => {
   const requests = [];
+  let userStatus = 200;
   const server = http.createServer((req, res) => {
     let body = "";
     req.on("data", chunk => { body += chunk; });
     req.on("end", () => {
       requests.push({ path: req.url, authorization: req.headers.authorization, body: body && JSON.parse(body) });
       if (req.url === "/Users/Me") {
+        if (userStatus !== 200) {
+          res.writeHead(userStatus);
+          res.end();
+          return;
+        }
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ Id: "12345678901234567890123456789012" }));
       } else {
@@ -52,6 +58,10 @@ test("Jellyfin SDK sends user-authenticated playback reports separately from tra
     assert.match(requests[4].authorization, /Client="JellyfinCastControllerCleanup"/);
     assert.match(requests[4].authorization, /DeviceId="jellyfin-cast-controller-1"/);
     assert.match(requests[1].authorization, /Token="user-token"/);
+    userStatus = 400;
+    await assert.rejects(jellyfin.validatePlaybackUser(), /HTTP 400.*user access token.*server API key/);
+    userStatus = 500;
+    await assert.rejects(jellyfin.validatePlaybackUser(), /Could not verify.*status code 500/);
   } finally {
     await new Promise((resolve, reject) => server.close(err => err ? reject(err) : resolve()));
   }
