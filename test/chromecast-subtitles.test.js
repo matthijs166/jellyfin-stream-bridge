@@ -6,17 +6,19 @@ const { EventEmitter } = require("node:events");
 test("loads a subtitle change at the saved position without unpausing", async () => {
   const calls = [];
   const status = { mediaSessionId: 7, playerState: "PAUSED" };
+  let mediaController;
   class FakeClient extends EventEmitter {
     connect(host, callback) { callback(); }
     launch(receiver, callback) {
       const player = new EventEmitter();
       player.media = {
-        currentSession: status,
+        currentSession: { mediaSessionId: 6 },
         sessionRequest: (request, done) => {
           calls.push(request);
           done(null, status);
         }
       };
+      mediaController = player.media;
       player.load = (media, options, done) => {
         calls.push({ media, options });
         done(null, status);
@@ -42,6 +44,7 @@ test("loads a subtitle change at the saved position without unpausing", async ()
   });
   assert.deepEqual(calls[0].options, { autoplay: false, activeTrackIds: [], currentTime: 80 });
   assert.equal(calls[0].media.tracks, undefined);
+  assert.equal(mediaController.currentSession.mediaSessionId, 7);
   await cast.setActiveTracks([]);
   assert.deepEqual(calls[1], { type: "EDIT_TRACKS_INFO", activeTrackIds: [] });
 });

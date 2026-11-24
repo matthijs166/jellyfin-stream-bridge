@@ -149,6 +149,11 @@ async function playUrl(streamUrl, mimeType, metadata, options = {}) {
   const load = p => new Promise((resolve, reject) => {
     p.load(media, loadOptions, (err, status) => {
       if (err) return reject(err);
+      if (!status || status.mediaSessionId == null) {
+        return reject(new Error("Chromecast did not return a media session after loading"));
+      }
+      // castv2-client's load callback does not update the controller's session.
+      p.media.currentSession = status;
       lastStatus = status;
       resolve(status);
     });
