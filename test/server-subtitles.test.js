@@ -6,6 +6,10 @@ test("subtitle API switches between text, image and off while preserving playbac
   const calls = [];
   let status = { connected: true, device: "Cast", mediaSessionId: 0, playerState: "PLAYING", currentTime: 80 };
   const jellyfin = {
+    validatePlaybackUser: async () => {},
+    reportPlaybackStart: async () => {},
+    reportPlaybackProgress: async () => {},
+    reportPlaybackStopped: async () => {},
     getItemDetails: async () => ({
       name: "Film", mediaSourceId: "source",
       subtitleStreams: [

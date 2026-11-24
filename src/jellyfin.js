@@ -2,6 +2,7 @@ const { Jellyfin } = require("@jellyfin/sdk");
 const { getLibraryApi } = require("@jellyfin/sdk/lib/utils/api/library-api");
 const { getMediaInfoApi } = require("@jellyfin/sdk/lib/utils/api/media-info-api");
 const { getSessionApi } = require("@jellyfin/sdk/lib/utils/api/session-api");
+const { getUserApi } = require("@jellyfin/sdk/lib/utils/api/user-api");
 const { getImageApi } = require("@jellyfin/sdk/lib/utils/api/image-api");
 const config = require("../config.json");
 
@@ -9,7 +10,8 @@ const JELLYFIN_URL = config.jellyfin.url.replace(/\/$/, "");
 const API_TOKEN = config.jellyfin.apiToken;
 const USER_ID = config.jellyfin.userId || undefined;
 
-if (!API_TOKEN || API_TOKEN === "paste-your-jellyfin-api-token-here") {
+if (!API_TOKEN || API_TOKEN === "paste-your-jellyfin-api-token-here" ||
+    API_TOKEN === "paste-your-jellyfin-user-access-token-here") {
   throw new Error("config.json is missing a real jellyfin.apiToken");
 }
 
@@ -18,6 +20,40 @@ const jellyfin = new Jellyfin({
   deviceInfo: { name: "CastController", id: "jellyfin-cast-controller-1" }
 });
 const api = jellyfin.createApi(JELLYFIN_URL, API_TOKEN);
+// A cleanup stop must not clear the active playback session, but must retain
+// the same device ID so Jellyfin can locate the transcoding job.
+const cleanupApi = new Jellyfin({
+  clientInfo: { name: "JellyfinCastControllerCleanup", version: "0.1.0" },
+  deviceInfo: { name: "CastController", id: "jellyfin-cast-controller-1" }
+}).createApi(JELLYFIN_URL, API_TOKEN);
+
+async function validatePlaybackUser() {
+  let user;
+  try {
+    ({ data: user } = await getUserApi(api).getCurrentUser({ timeout: 15000 }));
+  } catch (err) {
+    if (err.response?.status === 401 || err.response?.status === 403) {
+      throw new Error("Playback reporting requires a valid Jellyfin user access token (not a server API key)", { cause: err });
+    }
+    throw new Error(`Could not verify the Jellyfin playback user: ${err.message}`, { cause: err });
+  }
+  if (!user?.Id) throw new Error("Jellyfin did not identify the playback user");
+  if (USER_ID && USER_ID.toLowerCase().replace(/-/g, "") !== user.Id.toLowerCase().replace(/-/g, "")) {
+    throw new Error("Configured Jellyfin userId does not match the user access token");
+  }
+}
+
+async function reportPlaybackStart(info) {
+  await getSessionApi(api).reportPlaybackStart({ playbackStartInfo: info }, { timeout: 15000 });
+}
+
+async function reportPlaybackProgress(info) {
+  await getSessionApi(api).reportPlaybackProgress({ playbackProgressInfo: info }, { timeout: 15000 });
+}
+
+async function reportPlaybackStopped(info) {
+  await getSessionApi(api).reportPlaybackStopped({ playbackStopInfo: info }, { timeout: 15000 });
+}
 
 function withApiToken(url) {
   return `${url}${url.includes("?") ? "&" : "?"}api_key=${encodeURIComponent(API_TOKEN)}`;
@@ -89,7 +125,7 @@ async function stopTranscoding(playSessionId) {
   if (typeof playSessionId !== "string" || !playSessionId.trim()) {
     throw new Error("Cannot stop a transcode without its Jellyfin play session ID");
   }
-  await getSessionApi(api).reportPlaybackStopped({
+  await getSessionApi(cleanupApi).reportPlaybackStopped({
     playbackStopInfo: { PlaySessionId: playSessionId, Failed: true }
   }, { timeout: 15000 });
 }
@@ -318,5 +354,6 @@ async function resolvePlaybackUrl(itemId, { mediaSourceId, burnSubtitleStreamInd
 
 module.exports = {
   getLibraryItems, resolvePlaybackUrl, getItemDetails, getSubtitleUrl, stopTranscoding,
+  validatePlaybackUser, reportPlaybackStart, reportPlaybackProgress, reportPlaybackStopped,
   toBcp47Language, JELLYFIN_URL
 };

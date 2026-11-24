@@ -6,6 +6,10 @@ test("web remote selects a device and resolves an item before casting", async ()
   const calls = [];
   const config = { controller: { key: "test-key", port: 8097 } };
   const jellyfin = {
+    validatePlaybackUser: async () => {},
+    reportPlaybackStart: async () => {},
+    reportPlaybackProgress: async () => {},
+    reportPlaybackStopped: async () => {},
     getLibraryItems: async options => {
       calls.push(["library", options]);
       return [{ id: "item-1", name: "Film" }];

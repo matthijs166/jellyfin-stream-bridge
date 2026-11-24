@@ -239,6 +239,7 @@ async function getStatus({ requireFresh = false } = {}) {
     connected: !!(client && player),
     device: currentDevice ? currentDevice.name : CHROMECAST_NAME,
     playerState: lastStatus ? lastStatus.playerState : "IDLE",
+    idleReason: lastStatus ? lastStatus.idleReason : null,
     mediaSessionId: lastStatus ? lastStatus.mediaSessionId : null,
     currentTime: lastStatus ? lastStatus.currentTime : null,
     duration: lastStatus && lastStatus.media ? lastStatus.media.duration : null,

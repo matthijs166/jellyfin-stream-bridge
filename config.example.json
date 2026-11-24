@@ -1,7 +1,7 @@
 {
   "jellyfin": {
     "url": "http://your-jellyfin-server:8096",
-    "apiToken": "paste-your-jellyfin-api-token-here",
+    "apiToken": "paste-your-jellyfin-user-access-token-here",
     "userId": ""
   },
   "chromecast": {

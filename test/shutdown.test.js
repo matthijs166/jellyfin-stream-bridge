@@ -9,6 +9,10 @@ test("SIGTERM stops the active Cast and Jellyfin sessions before exiting", async
     const original = Module._load;
     let status = { connected: true, mediaSessionId: 1, playerState: "PLAYING", currentTime: 0 };
     const jellyfin = {
+      validatePlaybackUser: async () => {},
+      reportPlaybackStart: async () => {},
+      reportPlaybackProgress: async () => {},
+      reportPlaybackStopped: async () => {},
       getItemDetails: async () => ({ name: "Film", mediaSourceId: "source", subtitleStreams: [] }),
       resolvePlaybackUrl: async () => ({ streamUrl: "http://jellyfin/stream", mimeType: "application/x-mpegURL", mediaSourceId: "source", playSessionId: "owned-session", isTranscoding: true }),
       stopTranscoding: async id => console.log("CLEANUP " + id)

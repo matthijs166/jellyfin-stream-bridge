@@ -8,7 +8,7 @@ and subtitles.
 ## Setup
 
 1. Copy `config.example.json` to `config.json` if you do not already have one.
-   Set the Jellyfin URL and API token, optional user ID, default Chromecast name,
+   Set the Jellyfin URL and **user access token**, optional matching user ID, default Chromecast name,
    controller key, and port. The Jellyfin URL must be reachable by both the
    controller and the Chromecast.
 2. Install and start with Node 18 or newer:
@@ -34,7 +34,22 @@ reloads the stream at the current position and preserves the paused state.
 The controller key protects the API, but the service uses HTTP. Jellyfin image
 and stream URLs contain the API token and are sent to the browser or Chromecast.
 Use it only on a trusted network; do not expose it directly to the internet.
-Playback progress from the web remote is not reported back to Jellyfin.
+
+Playback is reported under the user associated with the access token; a server
+API key is not a user token and cannot track watch history. Obtain a user
+access token from an authenticated Jellyfin client (for example, inspect the
+`X-Emby-Token` header or the `Token` field of the `Authorization` header of an
+authenticated request in your browser's developer tools). Treat it like a
+password and do not share it. The optional `userId`
+must match the token's user. If the token is revoked, supply a new one.
+
+While the controller is running, it reports playback start, position and pause
+state to Jellyfin roughly every 10 seconds, and reports the final position when
+playback stops or finishes. Jellyfin applies its own resume and watched
+thresholds. A forced termination or a lost connection can leave the last
+reported position behind; playback is not tracked while the controller is down.
+Selecting an item in this remote starts it from the beginning; it does not
+automatically resume the saved Jellyfin position.
 
 The controller stops its Jellyfin transcodes when playback ends, the device or
 item changes, or the server receives SIGINT/SIGTERM. Graceful server shutdown

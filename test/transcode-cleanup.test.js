@@ -11,6 +11,10 @@ function createHarness() {
   let failedLoad = false;
   let loadWait = null;
   const jellyfin = {
+    validatePlaybackUser: async () => {},
+    reportPlaybackStart: async () => {},
+    reportPlaybackProgress: async () => {},
+    reportPlaybackStopped: async () => {},
     getItemDetails: async () => ({
       name: "Film", mediaSourceId: "source",
       subtitleStreams: [{ index: 3, isTextSubtitle: false }]

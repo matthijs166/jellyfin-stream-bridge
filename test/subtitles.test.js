@@ -5,6 +5,10 @@ const Module = require("node:module");
 const calls = [];
 let status = { connected: true, mediaSessionId: 1, playerState: "PLAYING", currentTime: 125 };
 const jellyfin = {
+  validatePlaybackUser: async () => {},
+  reportPlaybackStart: async () => {},
+  reportPlaybackProgress: async () => {},
+  reportPlaybackStopped: async () => {},
   getItemDetails: async (itemId, mediaSourceId) => ({
     name: "Film",
     imageUrl: "http://jellyfin/image",
