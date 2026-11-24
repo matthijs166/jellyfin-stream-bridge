@@ -1,0 +1,650 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Jellyfin Cast</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --border: #262b35;
+    --text: #e8e9ec;
+    --muted: #9aa0ab;
+    --accent: #4f8cff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    background: var(--bg);
+    z-index: 5;
+  }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  header .device { font-size: 13px; color: var(--muted); cursor: pointer; text-decoration: underline dotted; }
+  main { padding: 20px; max-width: 1100px; margin: 0 auto; }
+
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.5);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 10;
+  }
+  .modal-overlay.active { display: flex; }
+  .modal {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+    width: 340px;
+    max-width: 90vw;
+    max-height: 70vh;
+    display: flex;
+    flex-direction: column;
+  }
+  .modal h2 { margin: 0 0 4px; font-size: 16px; }
+  .modal .hint { font-size: 12px; color: var(--muted); margin-bottom: 12px; }
+  .device-list { overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+  .device-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 14px;
+  }
+  .device-item:hover { border-color: var(--accent); }
+  .device-item .host { font-size: 11px; color: var(--muted); }
+  .device-item.selected { border-color: var(--accent); background: #1c2330; }
+  .modal .footer { display: flex; gap: 8px; margin-top: 14px; }
+  .modal .footer button { flex: 1; }
+  .modal .empty { font-size: 13px; color: var(--muted); padding: 10px 0; }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+    max-width: 380px;
+    margin: 60px auto;
+  }
+  .card h2 { margin-top: 0; font-size: 16px; }
+  .card label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
+  .card input {
+    width: 100%;
+    padding: 9px 10px;
+    background: #0f1115;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-size: 14px;
+  }
+  .card button, .btn {
+    margin-top: 16px;
+    width: 100%;
+    padding: 10px;
+    border: none;
+    border-radius: 6px;
+    background: var(--accent);
+    color: white;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .card button:hover, .btn:hover { opacity: 0.9; }
+  .error { color: #ff6b6b; font-size: 13px; margin-top: 10px; }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 14px;
+  }
+  .item {
+    cursor: pointer;
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    transition: transform 0.1s;
+  }
+  .item:hover { transform: translateY(-2px); border-color: var(--accent); }
+  .item img {
+    width: 100%;
+    aspect-ratio: 2/3;
+    object-fit: cover;
+    display: block;
+    background: #0f1115;
+  }
+  .item .meta { padding: 8px; }
+  .item .meta .name { font-size: 13px; font-weight: 600; line-height: 1.3; }
+  .item .meta .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  #search {
+    width: 100%;
+    padding: 10px 12px;
+    margin-bottom: 16px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-size: 14px;
+  }
+
+  #playbar {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: var(--panel);
+    border-top: 1px solid var(--border);
+    padding: 10px 20px 12px;
+    display: none;
+    flex-direction: column;
+    gap: 8px;
+  }
+  #playbar.active { display: flex; }
+  #playbar .row { display: flex; align-items: center; gap: 14px; }
+  #playbar .title { font-size: 13px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #playbar button {
+    background: #262b35;
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 8px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  #playbar button:hover { border-color: var(--accent); }
+  #playbar button.toggled { border-color: var(--accent); color: var(--accent); }
+  #playbar .state { font-size: 12px; color: var(--muted); width: 90px; }
+
+  .progress-row { display: flex; align-items: center; gap: 10px; }
+  .progress-row .time { font-size: 11px; color: var(--muted); width: 42px; text-align: center; flex-shrink: 0; }
+  .progress-wrap { position: relative; flex: 1; height: 18px; display: flex; align-items: center; }
+  .progress-wrap input[type="range"] {
+    width: 100%;
+    margin: 0;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  .chapter-tick {
+    position: absolute;
+    top: 50%;
+    width: 2px;
+    height: 8px;
+    transform: translate(-1px, -50%);
+    background: var(--muted);
+    pointer-events: none;
+  }
+
+  .picker-list { overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+  .picker-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 14px;
+  }
+  .picker-item:hover { border-color: var(--accent); }
+  .picker-item.selected { border-color: var(--accent); background: #1c2330; }
+  .picker-item .sub { font-size: 11px; color: var(--muted); }
+
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Jellyfin Cast</h1>
+  <div class="device" id="deviceLabel" onclick="openDevicePicker()"></div>
+</header>
+
+<div class="modal-overlay" id="deviceModal">
+  <div class="modal">
+    <h2>Cast to</h2>
+    <div class="hint">Select a device discovered on your network</div>
+    <div class="device-list" id="deviceList"></div>
+    <div class="footer">
+      <button class="btn" onclick="scanForDevices()">Rescan</button>
+      <button class="btn" onclick="closeDevicePicker()">Close</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="subtitleModal">
+  <div class="modal">
+    <h2>Subtitles</h2>
+    <div class="hint">Choose a subtitle track to include</div>
+    <div class="picker-list" id="subtitleList"></div>
+    <div class="footer">
+      <button class="btn" onclick="closeSubtitlePicker()">Close</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="chapterModal">
+  <div class="modal">
+    <h2>Chapters</h2>
+    <div class="hint">Jump to a chapter</div>
+    <div class="picker-list" id="chapterList"></div>
+    <div class="footer">
+      <button class="btn" onclick="closeChapterPicker()">Close</button>
+    </div>
+  </div>
+</div>
+
+<main>
+  <!-- Step 1: controller key -->
+  <div class="card" id="keyCard">
+    <h2>Connect to controller</h2>
+    <label>Controller key</label>
+    <input id="controllerKey" type="password" placeholder="the key from config.json" />
+    <button onclick="saveControllerKey()">Continue</button>
+    <div class="error" id="keyError"></div>
+  </div>
+
+  <!-- Library -->
+  <div id="libraryView" class="hidden">
+    <input id="search" type="text" placeholder="Search your library…" oninput="renderGrid()" />
+    <div class="grid" id="grid"></div>
+  </div>
+</main>
+
+<div id="playbar">
+  <div class="row">
+    <div class="title" id="nowPlaying">Nothing playing</div>
+    <div class="state" id="playState">idle</div>
+    <button id="chaptersBtn" class="hidden" onclick="openChapterPicker()">📖 Chapters</button>
+    <button id="subtitlesBtn" class="hidden" onclick="openSubtitlePicker()">💬 Subtitles</button>
+    <button onclick="prevChapter()" id="prevChapterBtn" class="hidden">⏮</button>
+    <button onclick="cmd('resume')">▶ Play</button>
+    <button onclick="cmd('pause')">⏸ Pause</button>
+    <button onclick="cmd('stop')">⏹ Stop</button>
+    <button onclick="nextChapter()" id="nextChapterBtn" class="hidden">⏭</button>
+  </div>
+  <div class="progress-row">
+    <div class="time" id="currentTimeLabel">0:00</div>
+    <div class="progress-wrap" id="progressWrap">
+      <input type="range" id="seekBar" min="0" max="0" value="0" step="1"
+        oninput="onSeekPreview()" onchange="onSeekCommit()" />
+    </div>
+    <div class="time" id="durationLabel">0:00</div>
+  </div>
+</div>
+
+<script>
+let controllerKey = localStorage.getItem("controllerKey") || "";
+let library = [];
+let selectedDeviceHost = null;
+let currentMedia = { itemId: null, chapters: [], subtitleStreams: [], activeSubtitleIndex: null };
+let seeking = false;
+
+function headers(extra) {
+  return Object.assign({ "x-controller-key": controllerKey }, extra || {});
+}
+
+async function saveControllerKey() {
+  controllerKey = document.getElementById("controllerKey").value.trim();
+  if (!controllerKey) return;
+
+  // Validate the key against /api/config before moving on.
+  const res = await fetch("/api/config", { headers: headers() });
+  if (!res.ok) {
+    document.getElementById("keyError").textContent = "Invalid controller key";
+    return;
+  }
+  const cfg = await res.json();
+  document.getElementById("deviceLabel").textContent = "Casting to: " + cfg.chromecastName;
+
+  localStorage.setItem("controllerKey", controllerKey);
+  document.getElementById("keyCard").classList.add("hidden");
+
+  showLibrary();
+}
+
+async function openDevicePicker() {
+  document.getElementById("deviceModal").classList.add("active");
+  await scanForDevices();
+}
+
+function closeDevicePicker() {
+  document.getElementById("deviceModal").classList.remove("active");
+}
+
+async function scanForDevices() {
+  const list = document.getElementById("deviceList");
+  list.innerHTML = '<div class="empty">Scanning for devices…</div>';
+
+  const res = await fetch("/api/devices", { headers: headers() });
+  if (!res.ok) {
+    list.innerHTML = '<div class="empty">Failed to scan for devices</div>';
+    return;
+  }
+
+  const devices = await res.json();
+  list.innerHTML = "";
+
+  if (!devices.length) {
+    list.innerHTML = '<div class="empty">No Chromecast devices found</div>';
+    return;
+  }
+
+  devices.forEach(device => {
+    const el = document.createElement("div");
+    el.className = "device-item" + (device.host === selectedDeviceHost ? " selected" : "");
+    el.innerHTML = `<span>${escapeHtml(device.name)}</span><span class="host">${escapeHtml(device.host)}</span>`;
+    el.onclick = () => selectDevice(device);
+    list.appendChild(el);
+  });
+}
+
+async function selectDevice(device) {
+  const res = await fetch("/cast/select", {
+    method: "POST",
+    headers: headers({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ name: device.name, host: device.host })
+  });
+
+  if (!res.ok) return;
+
+  selectedDeviceHost = device.host;
+  document.getElementById("deviceLabel").textContent = "Casting to: " + device.name;
+  closeDevicePicker();
+}
+
+async function showLibrary() {
+  document.getElementById("libraryView").classList.remove("hidden");
+  const res = await fetch("/api/library", { headers: headers() });
+
+  if (!res.ok) {
+    document.getElementById("libraryView").classList.add("hidden");
+    document.getElementById("keyCard").classList.remove("hidden");
+    document.getElementById("keyError").textContent = "Unable to load the Jellyfin library";
+    return;
+  }
+
+  library = await res.json();
+  renderGrid();
+  pollStatus();
+  setInterval(pollStatus, 3000);
+}
+
+function renderGrid() {
+  const q = document.getElementById("search").value.toLowerCase();
+  const grid = document.getElementById("grid");
+  grid.innerHTML = "";
+
+  library
+    .filter(i => i.name.toLowerCase().includes(q))
+    .forEach(item => {
+      const el = document.createElement("div");
+      el.className = "item";
+      el.onclick = () => play(item);
+
+      const sub = item.type === "Episode" && item.seriesName
+        ? item.seriesName
+        : (item.year || "");
+
+      el.innerHTML = `
+        <img src="${item.imageUrl}" loading="lazy" alt="" />
+        <div class="meta">
+          <div class="name">${escapeHtml(item.name)}</div>
+          <div class="sub">${escapeHtml(sub)}</div>
+        </div>`;
+      grid.appendChild(el);
+    });
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[c]));
+}
+
+async function play(item) {
+  document.getElementById("nowPlaying").textContent = "Loading: " + item.name;
+  document.getElementById("playbar").classList.add("active");
+
+  currentMedia = { itemId: item.id, chapters: [], subtitleStreams: [], activeSubtitleIndex: null };
+
+  const detailsRes = await fetch("/api/item/" + encodeURIComponent(item.id), { headers: headers() });
+  if (detailsRes.ok) {
+    const details = await detailsRes.json();
+    currentMedia.chapters = details.chapters || [];
+    currentMedia.subtitleStreams = details.subtitleStreams || [];
+  }
+
+  document.getElementById("chaptersBtn").classList.toggle("hidden", currentMedia.chapters.length === 0);
+  document.getElementById("prevChapterBtn").classList.toggle("hidden", currentMedia.chapters.length === 0);
+  document.getElementById("nextChapterBtn").classList.toggle("hidden", currentMedia.chapters.length === 0);
+  document.getElementById("subtitlesBtn").classList.toggle("hidden", currentMedia.subtitleStreams.length === 0);
+  renderChapterTicks();
+
+  const res = await fetch("/cast/play", {
+    method: "POST",
+    headers: headers({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ itemId: item.id, title: item.name, imageUrl: item.imageUrl })
+  });
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    document.getElementById("nowPlaying").textContent = "Failed: " + (err.error || res.status);
+    return;
+  }
+
+  document.getElementById("nowPlaying").textContent = "Playing: " + item.name;
+}
+
+async function cmd(action) {
+  await fetch("/cast/" + action, { method: "POST", headers: headers() });
+  pollStatus();
+}
+
+function formatTime(seconds) {
+  seconds = Math.max(0, Math.floor(seconds || 0));
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return m + ":" + String(s).padStart(2, "0");
+}
+
+function renderChapterTicks() {
+  const wrap = document.getElementById("progressWrap");
+  wrap.querySelectorAll(".chapter-tick").forEach(el => el.remove());
+
+  const duration = Number(document.getElementById("seekBar").max) || 0;
+  if (!duration || !currentMedia.chapters.length) return;
+
+  currentMedia.chapters.forEach(ch => {
+    const tick = document.createElement("div");
+    tick.className = "chapter-tick";
+    tick.style.left = (Math.min(ch.startSeconds / duration, 1) * 100) + "%";
+    wrap.appendChild(tick);
+  });
+}
+
+function onSeekPreview() {
+  seeking = true;
+  document.getElementById("currentTimeLabel").textContent = formatTime(document.getElementById("seekBar").value);
+}
+
+async function onSeekCommit() {
+  const positionSeconds = Number(document.getElementById("seekBar").value);
+  await fetch("/cast/seek", {
+    method: "POST",
+    headers: headers({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ positionSeconds })
+  });
+  seeking = false;
+  pollStatus();
+}
+
+function currentChapterIndex() {
+  const currentTime = Number(document.getElementById("seekBar").value);
+  let idx = -1;
+  currentMedia.chapters.forEach((ch, i) => {
+    if (ch.startSeconds <= currentTime + 0.5) idx = i;
+  });
+  return idx;
+}
+
+async function seekTo(positionSeconds) {
+  document.getElementById("seekBar").value = positionSeconds;
+  document.getElementById("currentTimeLabel").textContent = formatTime(positionSeconds);
+  await fetch("/cast/seek", {
+    method: "POST",
+    headers: headers({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ positionSeconds })
+  });
+  pollStatus();
+}
+
+function prevChapter() {
+  const idx = currentChapterIndex();
+  const target = currentMedia.chapters[idx - 1] || currentMedia.chapters[0];
+  if (target) seekTo(target.startSeconds);
+}
+
+function nextChapter() {
+  const idx = currentChapterIndex();
+  const target = currentMedia.chapters[idx + 1];
+  if (target) seekTo(target.startSeconds);
+}
+
+function openChapterPicker() {
+  const list = document.getElementById("chapterList");
+  list.innerHTML = "";
+
+  if (!currentMedia.chapters.length) {
+    list.innerHTML = '<div class="empty">No chapters for this title</div>';
+  } else {
+    const activeIdx = currentChapterIndex();
+    currentMedia.chapters.forEach((ch, i) => {
+      const el = document.createElement("div");
+      el.className = "picker-item" + (i === activeIdx ? " selected" : "");
+      el.innerHTML = `<span>${escapeHtml(ch.name || ("Chapter " + (i + 1)))}</span><span class="sub">${formatTime(ch.startSeconds)}</span>`;
+      el.onclick = () => { seekTo(ch.startSeconds); closeChapterPicker(); };
+      list.appendChild(el);
+    });
+  }
+
+  document.getElementById("chapterModal").classList.add("active");
+}
+
+function closeChapterPicker() {
+  document.getElementById("chapterModal").classList.remove("active");
+}
+
+function openSubtitlePicker() {
+  const list = document.getElementById("subtitleList");
+  list.innerHTML = "";
+
+  const offEl = document.createElement("div");
+  offEl.className = "picker-item" + (currentMedia.activeSubtitleIndex === null ? " selected" : "");
+  offEl.innerHTML = "<span>Off</span>";
+  offEl.onclick = () => selectSubtitle(null);
+  list.appendChild(offEl);
+
+  currentMedia.subtitleStreams.forEach(track => {
+    const el = document.createElement("div");
+    el.className = "picker-item" + (currentMedia.activeSubtitleIndex === track.index ? " selected" : "");
+    el.innerHTML = `<span>${escapeHtml(track.title)}</span><span class="sub">${escapeHtml(track.language)}</span>`;
+    el.onclick = () => selectSubtitle(track.index);
+    list.appendChild(el);
+  });
+
+  document.getElementById("subtitleModal").classList.add("active");
+}
+
+function closeSubtitlePicker() {
+  document.getElementById("subtitleModal").classList.remove("active");
+}
+
+async function selectSubtitle(subtitleStreamIndex) {
+  const previous = currentMedia.activeSubtitleIndex;
+  currentMedia.activeSubtitleIndex = subtitleStreamIndex;
+  closeSubtitlePicker();
+
+  const res = await fetch("/cast/subtitles", {
+    method: "POST",
+    headers: headers({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ subtitleStreamIndex })
+  });
+
+  if (!res.ok) {
+    currentMedia.activeSubtitleIndex = previous;
+    const err = await res.json().catch(() => ({}));
+    document.getElementById("nowPlaying").textContent = "Subtitle change failed: " + (err.error || res.status);
+    return;
+  }
+
+  // Confirm against the device's actual state rather than trusting the
+  // optimistic update above.
+  pollStatus();
+}
+
+async function pollStatus() {
+  try {
+    const res = await fetch("/cast/status", { headers: headers() });
+    if (!res.ok) return;
+    const status = await res.json();
+    document.getElementById("playState").textContent = status.playerState || "idle";
+    if (status.connected) {
+      document.getElementById("playbar").classList.add("active");
+    }
+
+    const activeTrackIds = status.activeTrackIds || [];
+    const subtitleIndex = currentMedia.subtitleStreams.find(s => activeTrackIds.includes(s.index));
+    const activeSubtitleIndex = subtitleIndex ? subtitleIndex.index : null;
+    if (currentMedia.activeSubtitleIndex !== activeSubtitleIndex) {
+      currentMedia.activeSubtitleIndex = activeSubtitleIndex;
+      if (document.getElementById("subtitleModal").classList.contains("active")) {
+        openSubtitlePicker();
+      }
+    }
+
+    if (!seeking) {
+      const seekBar = document.getElementById("seekBar");
+      if (typeof status.duration === "number" && status.duration > 0) {
+        if (Number(seekBar.max) !== Math.floor(status.duration)) {
+          seekBar.max = Math.floor(status.duration);
+          renderChapterTicks();
+        }
+        document.getElementById("durationLabel").textContent = formatTime(status.duration);
+      }
+      if (typeof status.currentTime === "number") {
+        seekBar.value = status.currentTime;
+        document.getElementById("currentTimeLabel").textContent = formatTime(status.currentTime);
+      }
+    }
+  } catch (e) { /* ignore transient polling errors */ }
+}
+
+
+// Boot: if we already have a controller key, skip straight past step 1.
+if (controllerKey) {
+  document.getElementById("controllerKey").value = controllerKey;
+  saveControllerKey();
+}
+</script>
+
+</body>
+</html>

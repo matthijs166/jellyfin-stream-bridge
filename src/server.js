@@ -1,0 +1,128 @@
+const path = require("path");
+const express = require("express");
+const config = require("../config.json");
+const jellyfin = require("./jellyfin");
+const chromecast = require("./chromecast");
+const { requireControllerKey } = require("./auth");
+const { playItem } = require("./castPlayback");
+
+const app = express();
+app.use(express.json());
+app.use(express.static(path.join(__dirname, "..", "public")));
+
+// Every /api and /cast route requires the controller key.
+app.use("/api", requireControllerKey);
+app.use("/cast", requireControllerKey);
+
+app.get("/api/config", async (req, res) => {
+  res.json({ chromecastName: (await chromecast.getStatus()).device });
+});
+
+app.get("/api/devices", async (req, res) => {
+  try {
+    const devices = await chromecast.discoverDevices();
+    res.json(devices);
+  } catch (err) {
+    res.status(502).json({ error: err.message });
+  }
+});
+
+app.get("/api/library", async (req, res) => {
+  try {
+    const items = await jellyfin.getLibraryItems();
+    res.json(items);
+  } catch (err) {
+    res.status(502).json({ error: err.message });
+  }
+});
+
+app.get("/api/item/:id", async (req, res) => {
+  try {
+    const details = await jellyfin.getItemDetails(req.params.id);
+    res.json(details);
+  } catch (err) {
+    res.status(502).json({ error: err.message });
+  }
+});
+
+// --- Chromecast control ---------------------------------------------
+
+app.post("/cast/select", (req, res) => {
+  const { name, host } = req.body;
+  if (!name || !host) return res.status(400).json({ error: "name and host required" });
+
+  chromecast.selectDevice({ name, host });
+  res.json({ ok: true });
+});
+
+app.post("/cast/play", async (req, res) => {
+  try {
+    const { itemId, title, imageUrl, subtitleStreamIndex, startSeconds } = req.body;
+    if (!itemId) return res.status(400).json({ error: "itemId required" });
+
+    const { status } = await playItem(itemId, { title, imageUrl, subtitleStreamIndex, startSeconds });
+    res.json({ ok: true, status });
+  } catch (err) {
+    console.error("Cast playback failed:", err);
+    res.status(502).json({ error: err.message });
+  }
+});
+
+app.post("/cast/pause", async (req, res) => {
+  try {
+    res.json({ ok: true, status: await chromecast.pause() });
+  } catch (err) {
+    res.status(502).json({ error: err.message });
+  }
+});
+
+app.post("/cast/resume", async (req, res) => {
+  try {
+    res.json({ ok: true, status: await chromecast.resume() });
+  } catch (err) {
+    res.status(502).json({ error: err.message });
+  }
+});
+
+app.post("/cast/stop", async (req, res) => {
+  try {
+    res.json({ ok: true, status: await chromecast.stop() });
+  } catch (err) {
+    res.status(502).json({ error: err.message });
+  }
+});
+
+app.post("/cast/seek", async (req, res) => {
+  try {
+    const { positionSeconds } = req.body;
+    if (typeof positionSeconds !== "number") {
+      return res.status(400).json({ error: "positionSeconds (number) required" });
+    }
+    res.json({ ok: true, status: await chromecast.seek(positionSeconds) });
+  } catch (err) {
+    res.status(502).json({ error: err.message });
+  }
+});
+
+app.post("/cast/subtitles", async (req, res) => {
+  try {
+    const { subtitleStreamIndex } = req.body; // null/omitted turns subtitles off
+    const activeTrackIds = typeof subtitleStreamIndex === "number" ? [subtitleStreamIndex] : [];
+    res.json({ ok: true, status: await chromecast.setActiveTracks(activeTrackIds) });
+  } catch (err) {
+    res.status(502).json({ error: err.message });
+  }
+});
+
+app.get("/cast/status", async (req, res) => {
+  res.json(await chromecast.getStatus());
+});
+
+if (require.main === module) {
+  const port = config.controller.port || 8097;
+  app.listen(port, () => {
+    console.log(`Jellyfin Cast Controller listening on http://0.0.0.0:${port}`);
+  });
+}
+
+module.exports = app;
