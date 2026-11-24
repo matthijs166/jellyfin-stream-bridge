@@ -233,7 +233,7 @@
 <div class="modal-overlay" id="subtitleModal">
   <div class="modal">
     <h2>Subtitles</h2>
-    <div class="hint">Choose a subtitle track to include</div>
+    <div class="hint">Image subtitles require a brief playback reload</div>
     <div class="picker-list" id="subtitleList"></div>
     <div class="footer">
       <button class="btn" onclick="closeSubtitlePicker()">Close</button>
@@ -297,6 +297,7 @@ let library = [];
 let selectedDeviceHost = null;
 let currentMedia = { itemId: null, chapters: [], subtitleStreams: [], activeSubtitleIndex: null };
 let seeking = false;
+let subtitleChanging = false;
 
 function headers(extra) {
   return Object.assign({ "x-controller-key": controllerKey }, extra || {});
@@ -566,7 +567,8 @@ function openSubtitlePicker() {
   currentMedia.subtitleStreams.forEach(track => {
     const el = document.createElement("div");
     el.className = "picker-item" + (currentMedia.activeSubtitleIndex === track.index ? " selected" : "");
-    el.innerHTML = `<span>${escapeHtml(track.title)}</span><span class="sub">${escapeHtml(track.language)}</span>`;
+    const type = track.isTextSubtitle === false ? " · image" : "";
+    el.innerHTML = `<span>${escapeHtml(track.title)}</span><span class="sub">${escapeHtml(track.language)}${type}</span>`;
     el.onclick = () => selectSubtitle(track.index);
     list.appendChild(el);
   });
@@ -579,26 +581,31 @@ function closeSubtitlePicker() {
 }
 
 async function selectSubtitle(subtitleStreamIndex) {
+  if (subtitleChanging) return;
+  subtitleChanging = true;
+  document.getElementById("subtitlesBtn").disabled = true;
   const previous = currentMedia.activeSubtitleIndex;
   currentMedia.activeSubtitleIndex = subtitleStreamIndex;
   closeSubtitlePicker();
 
-  const res = await fetch("/cast/subtitles", {
-    method: "POST",
-    headers: headers({ "Content-Type": "application/json" }),
-    body: JSON.stringify({ subtitleStreamIndex })
-  });
-
-  if (!res.ok) {
+  try {
+    const res = await fetch("/cast/subtitles", {
+      method: "POST",
+      headers: headers({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ subtitleStreamIndex })
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || res.status);
+    }
+  } catch (err) {
     currentMedia.activeSubtitleIndex = previous;
-    const err = await res.json().catch(() => ({}));
-    document.getElementById("nowPlaying").textContent = "Subtitle change failed: " + (err.error || res.status);
-    return;
+    document.getElementById("nowPlaying").textContent = "Subtitle change failed: " + err.message;
+  } finally {
+    subtitleChanging = false;
+    document.getElementById("subtitlesBtn").disabled = false;
+    pollStatus();
   }
-
-  // Confirm against the device's actual state rather than trusting the
-  // optimistic update above.
-  pollStatus();
 }
 
 async function pollStatus() {
@@ -613,8 +620,8 @@ async function pollStatus() {
 
     const activeTrackIds = status.activeTrackIds || [];
     const subtitleIndex = currentMedia.subtitleStreams.find(s => activeTrackIds.includes(s.index));
-    const activeSubtitleIndex = subtitleIndex ? subtitleIndex.index : null;
-    if (currentMedia.activeSubtitleIndex !== activeSubtitleIndex) {
+    const activeSubtitleIndex = status.burnedSubtitleStreamIndex ?? (subtitleIndex ? subtitleIndex.index : null);
+    if (!subtitleChanging && currentMedia.activeSubtitleIndex !== activeSubtitleIndex) {
       currentMedia.activeSubtitleIndex = activeSubtitleIndex;
       if (document.getElementById("subtitleModal").classList.contains("active")) {
         openSubtitlePicker();

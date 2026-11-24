@@ -4,7 +4,7 @@ const config = require("../config.json");
 const jellyfin = require("./jellyfin");
 const chromecast = require("./chromecast");
 const { requireControllerKey } = require("./auth");
-const { playItem } = require("./castPlayback");
+const { playItem, changeSubtitle, getBurnedSubtitleIndex, clearPlayback, stopPlayback } = require("./castPlayback");
 
 const app = express();
 app.use(express.json());
@@ -51,6 +51,11 @@ app.post("/cast/select", (req, res) => {
   const { name, host } = req.body;
   if (!name || !host) return res.status(400).json({ error: "name and host required" });
 
+  try {
+    clearPlayback();
+  } catch (err) {
+    return res.status(409).json({ error: err.message });
+  }
   chromecast.selectDevice({ name, host });
   res.json({ ok: true });
 });
@@ -86,7 +91,7 @@ app.post("/cast/resume", async (req, res) => {
 
 app.post("/cast/stop", async (req, res) => {
   try {
-    res.json({ ok: true, status: await chromecast.stop() });
+    res.json({ ok: true, status: await stopPlayback() });
   } catch (err) {
     res.status(502).json({ error: err.message });
   }
@@ -107,15 +112,18 @@ app.post("/cast/seek", async (req, res) => {
 app.post("/cast/subtitles", async (req, res) => {
   try {
     const { subtitleStreamIndex } = req.body; // null/omitted turns subtitles off
-    const activeTrackIds = typeof subtitleStreamIndex === "number" ? [subtitleStreamIndex] : [];
-    res.json({ ok: true, status: await chromecast.setActiveTracks(activeTrackIds) });
+    if (subtitleStreamIndex != null && (!Number.isInteger(subtitleStreamIndex) || subtitleStreamIndex < 0)) {
+      return res.status(400).json({ error: "subtitleStreamIndex must be a non-negative integer or null" });
+    }
+    res.json({ ok: true, status: await changeSubtitle(subtitleStreamIndex) });
   } catch (err) {
     res.status(502).json({ error: err.message });
   }
 });
 
 app.get("/cast/status", async (req, res) => {
-  res.json(await chromecast.getStatus());
+  const status = await chromecast.getStatus();
+  res.json({ ...status, burnedSubtitleStreamIndex: getBurnedSubtitleIndex(status) });
 });
 
 if (require.main === module) {

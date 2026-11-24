@@ -44,11 +44,13 @@ function toBcp47Language(languageCode) {
 }
 
 // Chapters + subtitle/audio track info for building playback controls.
-async function getItemDetails(itemId) {
+async function getItemDetails(itemId, mediaSourceId) {
   const { data: item } = await getLibraryApi(api).getItem({ itemId, userId: USER_ID });
   if (!item) throw new Error("Item not found");
 
-  const source = (item.MediaSources && item.MediaSources[0]) || {};
+  const sources = item.MediaSources || [];
+  const source = (mediaSourceId ? sources.find(s => s.Id === mediaSourceId) : sources[0]) || {};
+  if (mediaSourceId && !source.Id) throw new Error("The current Jellyfin media source is no longer available");
   const mediaStreams = source.MediaStreams || item.MediaStreams || [];
 
   const subtitleStreams = mediaStreams
@@ -77,9 +79,7 @@ async function getItemDetails(itemId) {
   };
 }
 
-// Jellyfin transcodes any subtitle format to WebVTT on the fly at this URL,
-// so we can hand it to the Chromecast as a sidecar text track regardless of
-// whether the video itself is direct-played or transcoded.
+// Jellyfin converts supported text subtitles to WebVTT at this URL.
 function getSubtitleUrl(itemId, mediaSourceId, streamIndex) {
   return withApiToken(`${JELLYFIN_URL}/Videos/${itemId}/${mediaSourceId}/Subtitles/${streamIndex}/Stream.vtt`);
 }
@@ -106,7 +106,7 @@ async function getLibraryItems() {
   }));
 }
 
-async function resolvePlaybackUrl(itemId) {
+async function resolvePlaybackUrl(itemId, { mediaSourceId, burnSubtitleStreamIndex } = {}) {
   console.log(`Resolving playback URL for item: ${itemId}`);
   // getDeviceProfile() (from deviceProfile.ts/codecSupportHelper.ts) relies on
   // `cast.framework.CastReceiverContext`, which only exists inside a Chromecast
@@ -212,17 +212,31 @@ async function resolvePlaybackUrl(itemId) {
         Method: "Embed"
       },
       { Format: "ass", Method: "External" },
-      { Format: "ssa", Method: "External" }
+      { Format: "ssa", Method: "External" },
+      { Format: "pgssub", Method: "Encode" }
     ]
   };
 
 
+  const burnSubtitle = burnSubtitleStreamIndex != null;
+  const subtitleIndex = burnSubtitle ? burnSubtitleStreamIndex : -1;
   const { data } = await getMediaInfoApi(api).getPostedPlaybackInfo({
     itemId,
     userId: USER_ID,
-    playbackInfoDto: { DeviceProfile: deviceProfile }
+    playbackInfoDto: {
+      DeviceProfile: deviceProfile,
+      MediaSourceId: mediaSourceId || undefined,
+      SubtitleStreamIndex: subtitleIndex,
+      ...(burnSubtitle ? {
+        EnableDirectPlay: false,
+        EnableDirectStream: false,
+        AllowVideoStreamCopy: false,
+        AlwaysBurnInSubtitleWhenTranscoding: true
+      } : {})
+    }
   });
-  const source = data.MediaSources && data.MediaSources[0];
+  const sources = data.MediaSources || [];
+  const source = mediaSourceId ? sources.find(s => s.Id === mediaSourceId) : sources[0];
 
   // console.log(source)
   if (!source) throw new Error("Jellyfin returned no playable media source for this item");
@@ -230,7 +244,7 @@ async function resolvePlaybackUrl(itemId) {
   // Only plain MP4 is safe to hand to the receiver untouched; other containers
   // (e.g. MKV) must go through the HLS transcode path below.
   const directContainer = (source.Container || "").split(",")[0];
-  if (source.SupportsDirectStream && ["mp4", "m4v"].includes(directContainer)) {
+  if (!burnSubtitle && source.SupportsDirectStream && ["mp4", "m4v"].includes(directContainer)) {
     return {
       streamUrl: withApiToken(`${JELLYFIN_URL}/Videos/${itemId}/stream.${directContainer}` +
         `?Static=true&MediaSourceId=${encodeURIComponent(source.Id)}`),
@@ -241,9 +255,22 @@ async function resolvePlaybackUrl(itemId) {
   }
   if (source.TranscodingUrl) {
     // Always re-encode the video: copied H.264 can crash the Chromecast receiver.
-    const transcodingUrl = source.TranscodingUrl.replace(/([?&])AllowVideoStreamCopy=[^&]*&?/i, "$1").replace(/[?&]$/, "");
+    const transcodingUrl = new URL(`${JELLYFIN_URL}${source.TranscodingUrl}`);
+    transcodingUrl.searchParams.set("AllowVideoStreamCopy", "false");
+    if (burnSubtitle && transcodingUrl.searchParams.get("SubtitleMethod")?.toLowerCase() !== "encode") {
+      throw new Error("Jellyfin did not provide a stream with the selected subtitle burned in");
+    }
+    transcodingUrl.searchParams.set("SubtitleStreamIndex", String(subtitleIndex));
+    const packedParams = transcodingUrl.searchParams.get("Params");
+    if (packedParams) {
+      const values = packedParams.split(";");
+      if (values[7]) {
+        values[7] = String(subtitleIndex);
+        transcodingUrl.searchParams.set("Params", values.join(";"));
+      }
+    }
     return {
-      streamUrl: withApiToken(`${JELLYFIN_URL}${transcodingUrl}${transcodingUrl.includes("?") ? "&" : "?"}AllowVideoStreamCopy=false`),
+      streamUrl: withApiToken(transcodingUrl.toString()),
       mimeType: "application/x-mpegURL",
       playSessionId: data.PlaySessionId,
       mediaSourceId: source.Id

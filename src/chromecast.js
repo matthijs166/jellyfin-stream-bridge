@@ -111,7 +111,7 @@ async function getPlayer() {
 }
 
 async function playUrl(streamUrl, mimeType, metadata, options = {}) {
-  const { tracks, activeTrackIds, startSeconds } = options;
+  const { tracks, activeTrackIds, startSeconds, autoplay = true } = options;
 
   const media = {
     contentId: streamUrl,
@@ -143,8 +143,8 @@ async function playUrl(streamUrl, mimeType, metadata, options = {}) {
     };
   }
 
-  const loadOptions = { autoplay: true, activeTrackIds: activeTrackIds || [] };
-  if (startSeconds) loadOptions.currentTime = startSeconds;
+  const loadOptions = { autoplay, activeTrackIds: activeTrackIds || [] };
+  if (startSeconds != null) loadOptions.currentTime = startSeconds;
 
   const load = p => new Promise((resolve, reject) => {
     p.load(media, loadOptions, (err, status) => {
@@ -212,14 +212,15 @@ function setActiveTracks(trackIds) {
   });
 }
 
-async function getStatus() {
+async function getStatus({ requireFresh = false } = {}) {
   if (client && player) {
     try {
       lastStatus = await new Promise((resolve, reject) => {
         player.getStatus((err, status) => (err ? reject(err) : resolve(status)));
       });
     } catch (err) {
-      // device momentarily unreachable — fall back to the last known status
+      if (requireFresh) throw err;
+      console.error("Could not refresh Chromecast status:", err.message);
     }
   }
 
@@ -227,6 +228,7 @@ async function getStatus() {
     connected: !!(client && player),
     device: currentDevice ? currentDevice.name : CHROMECAST_NAME,
     playerState: lastStatus ? lastStatus.playerState : "IDLE",
+    mediaSessionId: lastStatus ? lastStatus.mediaSessionId : null,
     currentTime: lastStatus ? lastStatus.currentTime : null,
     duration: lastStatus && lastStatus.media ? lastStatus.media.duration : null,
     activeTrackIds: lastStatus ? lastStatus.activeTrackIds || [] : [],
