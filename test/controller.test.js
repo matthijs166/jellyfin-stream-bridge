@@ -62,6 +62,9 @@ test("web remote selects a device and resolves an item before casting", async ()
     assert.equal((await fetch(`${base}/cast/play`, {
       method: "POST", headers, body: "{}"
     })).status, 400);
+    assert.equal((await fetch(`${base}/cast/subtitles`, {
+      method: "POST", headers, body: JSON.stringify({ subtitleStreamIndex: "2" })
+    })).status, 400);
   } finally {
     await new Promise((resolve, reject) => server.close(err => err ? reject(err) : resolve()));
   }
