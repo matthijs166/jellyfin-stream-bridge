@@ -15,41 +15,11 @@ const proxy = new TrafficProxy({
     }
 });
 
-// ==========================================
-// Register Routes
-// ==========================================
-
-proxy.addRoute({
-    host: "api.example.com",
-    path: /^\/api/,
-    target: {
-        host: "127.0.0.1",
-        port: 4000
-    }
-});
-
-proxy.addRoute({
-    host: "admin.example.com",
-    target: {
-        host: "127.0.0.1",
-        port: 5000
-    }
-});
-
-// ==========================================
-// Register Interceptors
-// ==========================================
-
 proxy.addInterceptor(
     new ExampleInterceptor()
 );
-
 proxy.addInterceptor(
     new BlockInterceptor()
 );
-
-// ==========================================
-// Start
-// ==========================================
 
 proxy.start();
