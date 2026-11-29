@@ -3,16 +3,17 @@ import * as https from "https";
 import * as fs from "fs";
 import httpProxy from "http-proxy";
 import type { IncomingMessage, ServerResponse } from "http";
-import { ProxyRoute, RequestContext } from "../types";
-import { TrafficInterceptor } from "./interceptor";
+import type { ProxyRoute, RequestContext } from "../types";
+import type { ProxyConfig } from "../config";
+import type { TrafficInterceptor } from "./interceptor";
 import redirect from "./redirect";
 
 export class TrafficProxy {
   private proxy: httpProxy;
-
   private interceptors: TrafficInterceptor[] = [];
-
   private routes: ProxyRoute[] = [];
+  private httpServer?: http.Server;
+  private httpsServer?: https.Server;
 
   constructor(private config: ProxyConfig) {
     this.proxy = httpProxy.createProxyServer({
@@ -48,7 +49,7 @@ export class TrafficProxy {
   }
 
   private getContext(req: IncomingMessage): RequestContext {
-    const host = (req.headers.host || "").split(":")[0];
+    const host = (req.headers.host || "").split(":")[0] ?? "";
     return {
       ip: this.getClientIp(req),
       userAgent: req.headers["user-agent"] || "",
@@ -116,10 +117,10 @@ export class TrafficProxy {
 
   start(): void {
     // HTTP SERVER
-    const httpServer = http.createServer((req, res) => {
+    this.httpServer = http.createServer((req, res) => {
       this.redirectToHttps(req, res);
     });
-    httpServer.listen(this.config.httpPort, () => {
+    this.httpServer.listen(this.config.httpPort, () => {
       console.log(`HTTP redirect listening on ${this.config.httpPort}`);
     });
 
@@ -134,12 +135,41 @@ export class TrafficProxy {
     }
 
     // HTTPS SERVER
-    const httpsServer = https.createServer(tlsOptions, (req, res) => {
+    this.httpsServer = https.createServer(tlsOptions, (req, res) => {
       void this.handleHttps(req, res);
     });
 
-    httpsServer.listen(this.config.httpsPort, () => {
+    this.httpsServer.listen(this.config.httpsPort, () => {
       console.log(`HTTPS proxy listening on ${this.config.httpsPort}`);
     });
+  }
+
+  async stop(): Promise<void> {
+    const servers = [this.httpServer, this.httpsServer].filter(
+      (server): server is http.Server | https.Server => server !== undefined,
+    );
+
+    await Promise.all(
+      servers.map(
+        (server) =>
+          new Promise<void>((resolve, reject) => {
+            if (!server.listening) {
+              resolve();
+              return;
+            }
+
+            server.close((error) => {
+              if (error) {
+                reject(error);
+              } else {
+                resolve();
+              }
+            });
+          }),
+      ),
+    );
+
+    this.httpServer = undefined;
+    this.httpsServer = undefined;
   }
 }

@@ -1,5 +1,5 @@
 
-interface ProxyConfig {
+export interface ProxyConfig {
     httpPort: number;
     httpsPort: number;
 

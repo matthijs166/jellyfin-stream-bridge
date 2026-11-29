@@ -1,5 +1,5 @@
 import * as ipaddr from "ipaddr.js";
-import { RequestContext } from "../types";
+import type { RequestContext } from "../types";
 import { IncomingMessage, ServerResponse } from "http";
 
 export interface TrafficInterceptor {

@@ -8,7 +8,8 @@
     "node": ">=18"
   },
   "scripts": {
-    "dev": "bun run --watch src/index.js"
+    "dev": "bun run --watch src/index.js",
+    "test": "bun test ./test/"
   },
   "dependencies": {
     "http-proxy": "^1.18.1",
