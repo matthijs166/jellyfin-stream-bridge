@@ -1,18 +1,14 @@
+import type { ProxyTarget } from "./types";
 
 export interface ProxyConfig {
-    httpPort: number;
-    httpsPort: number;
+    port: number;
 
-    publicHost: string;
-
-    ssl: {
+    https?: {
         key: string;
         cert: string;
         ca?: string;
+        httpPort?: number;
     };
 
-    defaultTarget: {
-        host: string;
-        port: number;
-    };
+    defaultTarget: ProxyTarget;
 }

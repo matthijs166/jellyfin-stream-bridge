@@ -89,7 +89,7 @@ export class TrafficProxy {
   }
 
 
-  private async handleHttps(
+  private async handleRequest(
     req: IncomingMessage,
     res: ServerResponse,
   ): Promise<void> {
@@ -99,7 +99,11 @@ export class TrafficProxy {
       const context = this.getContext(req);
       const target = this.resolveTarget(context);
       this.proxy.web(req, res, {
-        target: `http://${target.host}:${target.port}`,
+        target: {
+          protocol: `${target.protocol ?? "http"}:`,
+          host: target.host,
+          port: target.port,
+        },
       });
 
     } catch (error) {
@@ -111,37 +115,62 @@ export class TrafficProxy {
     }
   }
 
-  private redirectToHttps(req: IncomingMessage, res: ServerResponse): void {
-    redirect(req, res, `https://${this.config.publicHost}${req.url || "/"}`);
-  }
-
   start(): void {
-    // HTTP SERVER
-    this.httpServer = http.createServer((req, res) => {
-      this.redirectToHttps(req, res);
-    });
-    this.httpServer.listen(this.config.httpPort, () => {
-      console.log(`HTTP redirect listening on ${this.config.httpPort}`);
-    });
+    if (this.config.https) {
+      const redirectPort = this.config.https.httpPort ?? 80;
+      if (redirectPort !== 0 && redirectPort === this.config.port) {
+        throw new Error("HTTP redirect and HTTPS proxy ports must be different");
+      }
 
-    // LOAD TLS CERTIFICATES
-    const tlsOptions: https.ServerOptions = {
-      key: fs.readFileSync(this.config.ssl.key),
-      cert: fs.readFileSync(this.config.ssl.cert),
-    };
+      const tlsOptions: https.ServerOptions = {
+        key: fs.readFileSync(this.config.https.key),
+        cert: fs.readFileSync(this.config.https.cert),
+      };
 
-    if (this.config.ssl.ca) {
-      tlsOptions.ca = fs.readFileSync(this.config.ssl.ca);
+      if (this.config.https.ca) {
+        tlsOptions.ca = fs.readFileSync(this.config.https.ca);
+      }
+
+      this.httpsServer = https.createServer(tlsOptions, (req, res) => {
+        void this.handleRequest(req, res);
+      });
+      this.httpsServer.listen(this.config.port, () => {
+        console.log(`HTTPS proxy listening on ${this.config.port}`);
+      });
+
+      this.httpServer = http.createServer((req, res) => {
+        const host = req.headers.host;
+        if (!host || /[\s\\/@?#]/.test(host) || !req.url?.startsWith("/")) {
+          res.writeHead(400);
+          res.end("Invalid request");
+          return;
+        }
+
+        let destination: URL;
+        try {
+          destination = new URL(`https://${host}`);
+        } catch {
+          res.writeHead(400);
+          res.end("Invalid Host header");
+          return;
+        }
+
+        const address = this.httpsServer?.address();
+        const port = typeof address === "object" && address ? address.port : this.config.port;
+        destination.port = port === 443 ? "" : String(port);
+        redirect(req, res, `${destination.origin}${req.url}`);
+      });
+      this.httpServer.listen(redirectPort, () => {
+        console.log(`HTTP redirect listening on ${redirectPort}`);
+      });
+    } else {
+      this.httpServer = http.createServer((req, res) => {
+        void this.handleRequest(req, res);
+      });
+      this.httpServer.listen(this.config.port, () => {
+        console.log(`HTTP proxy listening on ${this.config.port}`);
+      });
     }
-
-    // HTTPS SERVER
-    this.httpsServer = https.createServer(tlsOptions, (req, res) => {
-      void this.handleHttps(req, res);
-    });
-
-    this.httpsServer.listen(this.config.httpsPort, () => {
-      console.log(`HTTPS proxy listening on ${this.config.httpsPort}`);
-    });
   }
 
   async stop(): Promise<void> {
