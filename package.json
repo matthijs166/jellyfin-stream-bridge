@@ -3,7 +3,8 @@
   "version": "0.1.0",
   "description": "Server-side Chromecast controller for Jellyfin. Browser tells it what to play; it talks to the Chromecast directly.",
   "main": "src/server.js",
-  "type": "commonjs",
+  "type": "module",
+  "license": "GPL",
   "engines": {
     "node": ">=18"
   },
@@ -12,10 +13,14 @@
     "test": "node --test"
   },
   "dependencies": {
-    "@jellyfin/sdk": "^1.0.0",
-    "castv2-client": "^1.2.0",
-    "express": "^4.19.2",
-    "mdns-js": "^1.0.3"
+    "http-proxy": "^1.18.1",
+    "ipaddr.js": "^2.5.0"
+  },
+  "devDependencies": {
+    "@types/http-proxy": "^1.17.17",
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "@types/bun": "latest"
   },
   "private": true
 }
