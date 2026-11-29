@@ -10,7 +10,7 @@ export interface RequestContext {
 export interface ProxyTarget {
     host: string;
     port: number;
-    protocol?: "http" | "https";
+    protocol: "http" | "https";
 }
 
 export interface ProxyRoute {
