@@ -11,6 +11,8 @@ import {
   BlockInterceptor,
   ExampleInterceptor,
 } from "../../src/interceptors/example";
+import { JellyFinChromecastV2Fix } from "../../src/interceptors/jellyFinChromecastV2Fix";
+import { JellyFinChromecastV2NonHls } from "../../src/interceptors/jellyFinChromecastV2NonHls";
 
 interface ResponseData {
   statusCode: number;
@@ -109,6 +111,11 @@ describe("TrafficProxy integration", () => {
       );
     });
     defaultBackend = createServer((req, res) => {
+      if (req.url?.startsWith("/Videos/item/master.m3u8")) {
+        const upstream = new URL(req.url, "http://backend.test");
+        res.end(`#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000000\nmain.m3u8${upstream.search}\n`);
+        return;
+      }
       res.end(`default:${req.url}`);
     });
     const key = join(import.meta.dir, "../fixtures/local-test-key.pem");
@@ -147,10 +154,16 @@ describe("TrafficProxy integration", () => {
       target: { host: "127.0.0.1", port: defaultPort },
     });
     httpProxy.addRoute({
+      path: /^\/Videos\//i,
+      target: { host: "127.0.0.1", port: defaultPort, protocol: "http" },
+    });
+    httpProxy.addRoute({
       path: /^\/secure-route/,
       target: { host: "localhost", port: securePort, protocol: "https" },
     });
     httpProxy.addInterceptor(new BlockInterceptor());
+    httpProxy.addInterceptor(new JellyFinChromecastV2Fix("127.0.0.1"));
+    httpProxy.addInterceptor(new JellyFinChromecastV2NonHls("127.0.0.1"));
     httpProxy.start();
 
     await Promise.all([
@@ -215,6 +228,34 @@ describe("TrafficProxy integration", () => {
     }, false);
 
     expect(response.statusCode).toBe(403);
+  });
+
+  it("forwards the HLS master without redirects, plus corrected playlists and untouched segments", async () => {
+    const master = await request(httpPort, "/Videos/item/master.m3u8?AudioStreamIndex=3&PlaySessionId=session&MaxWidth=1280&MaxHeight=720&MaxFramerate=60&AudioBitrate=256000", {}, false);
+    expect(master.statusCode).toBe(200);
+    expect(master.headers.location).toBeUndefined();
+    const mainPath = master.body.split("\n").find(line => line.startsWith("main.m3u8"));
+    if (!mainPath) throw new Error("Missing media playlist URL");
+    const mainUrl = new URL(mainPath, "http://example.test/Videos/item/master.m3u8");
+    const masterQuery = mainUrl.searchParams;
+    expect(masterQuery.get("AudioStreamIndex")).toBe("3");
+    expect(masterQuery.get("PlaySessionId")).toBe("session");
+    expect(masterQuery.get("VideoCodec")).toBe("h264");
+    expect(masterQuery.get("AudioCodec")).toBe("aac");
+    expect(masterQuery.get("MaxFramerate")).toBe("60");
+    expect(masterQuery.get("VideoBitrate")).toBe("11744000");
+    const fromMaster = await request(httpPort, `${mainUrl.pathname}${mainUrl.search}`, {}, false);
+    expect(fromMaster.statusCode).toBe(200);
+    expect(fromMaster.body).toBe(`default:${mainUrl.pathname}${mainUrl.search}`);
+
+    const playlist = await request(httpPort, "/Videos/item/main.m3u8?AudioStreamIndex=4&PlaySessionId=next", {}, false);
+    expect(playlist.statusCode).toBe(200);
+    const forwarded = new URL(playlist.body.slice("default:".length), "http://example.test");
+    expect(forwarded.searchParams.get("AudioStreamIndex")).toBe("4");
+    expect(forwarded.searchParams.get("PlaySessionId")).toBe("next");
+    expect(forwarded.searchParams.get("VideoCodec")).toBe("h264");
+    const segment = await request(httpPort, "/Videos/item/hls1/main/0.ts?PlaySessionId=next", {}, false);
+    expect(segment.body).toBe("default:/Videos/item/hls1/main/0.ts?PlaySessionId=next");
   });
 
   it("rejects an untrusted HTTPS upstream", async () => {
