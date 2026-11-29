@@ -41,9 +41,15 @@ export abstract class BaseInterceptor implements TrafficInterceptor {
 
             try {
                 const address = ipaddr.process(ip);
-                const [network, prefix] = ipaddr.parseCIDR(range);
 
-                return address.match(network, prefix);
+                if (range.includes("/")) {
+                    const [network, prefix] = ipaddr.parseCIDR(range);
+                    return address.match(network, prefix);
+                }
+
+                const exactAddress = ipaddr.process(range);
+                const prefix = exactAddress.kind() === "ipv4" ? 32 : 128;
+                return address.match(exactAddress, prefix);
 
             } catch {
                 return false;

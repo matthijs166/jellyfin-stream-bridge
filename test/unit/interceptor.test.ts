@@ -40,6 +40,15 @@ describe("BaseInterceptor", () => {
     expect(interceptor.matchesMethod("PATCH")).toBe(true);
     expect(interceptor.matchesHost("anything.example")).toBe(true);
     expect(interceptor.matchesPath("/anything")).toBe(true);
+    expect(
+      interceptor.matches({
+        ip: "not-an-ip",
+        userAgent: "anything",
+        method: "PATCH",
+        host: "anything.example",
+        path: "/anything",
+      }),
+    ).toBe(true);
   });
 
   it("matches configured criteria and combines them with AND semantics", () => {
@@ -70,5 +79,20 @@ describe("BaseInterceptor", () => {
     interceptor.configure();
 
     expect(interceptor.matchesClientIp("invalid")).toBe(false);
+  });
+
+  it("matches a bare client IP as an exact address", () => {
+    const interceptor = new (class extends BaseInterceptor {
+      constructor() {
+        super();
+        this.clientIps = ["192.168.1.42"];
+      }
+
+      intercept(): void {}
+    })();
+
+    expect(interceptor.matchesClientIp("192.168.1.42")).toBe(true);
+    expect(interceptor.matchesClientIp("192.168.1.43")).toBe(false);
+    expect(interceptor.matchesClientIp("::ffff:192.168.1.42")).toBe(true);
   });
 });
