@@ -42,12 +42,6 @@ export class JellyFinChromecastV2Fix extends BaseInterceptor {
     if (!playlistPath.test(url.pathname)) return;
     rewritePlaylist(url, this.maxAudioChannels, this.maxStreamingBitrate);
 
-    console.log({
-      title: 'Logpoint 01',
-      reqUrl: req.url,
-      newUrl: url.toString()
-    });
-
     req.url = `${url.pathname}${url.search}`;
   }
 }
