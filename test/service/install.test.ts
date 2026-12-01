@@ -16,7 +16,7 @@ afterEach(() => {
 function setup() {
   const temp = mkdtempSync(join(tmpdir(), "bridge-install-"));
   temporaryDirectories.push(temp);
-  const project = join(temp, 'project $cash % & "quoted"');
+  const project = join(temp, 'project $cash % & "quoted" ');
   const bin = join(temp, "bin");
   mkdirSync(project);
   mkdirSync(bin);
@@ -56,7 +56,7 @@ describe("systemd installer", () => {
     expect(result.stderr).toContain("\x1b[31mConfigure ./proxy.ts");
     const installed = readFileSync(unit, "utf8");
     const path = realpathSync(project).replace(/\\/g, "\\\\").replace(/%/g, "%%").replace(/"/g, '\\"');
-    expect(installed).toContain('WorkingDirectory="' + path + '"');
+    expect(installed).toContain("WorkingDirectory=" + realpathSync(project).replace(/%/g, "%%") + "/.\n");
     expect(installed).toContain(path.replace(/\$/g, "$$$$") + '/proxy.ts"');
     expect(readFileSync(log, "utf8")).toContain("-A systemctl enable jellyStreamBridge.service");
   });

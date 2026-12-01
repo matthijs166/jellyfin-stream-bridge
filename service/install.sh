@@ -66,7 +66,7 @@ escape_unit_value() {
 }
 
 escaped_user=$(escape_unit_value "$service_user")
-escaped_dir=$(escape_unit_value "$project_dir")
+escaped_dir=$(printf '%s' "$project_dir/." | sed -e 's/%/%%/g' -e 's/[\\&|]/\\&/g')
 escaped_bun=$(escape_unit_value "$(printf '%s' "$bun_path" | sed 's/\$/$$/g')")
 escaped_proxy=$(escape_unit_value "$(printf '%s' "$proxy" | sed 's/\$/$$/g')")
 unit_file=$(mktemp)
