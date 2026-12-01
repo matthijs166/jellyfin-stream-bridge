@@ -69,6 +69,32 @@ interceptor so unrelated traffic passes through unchanged.
    bun test
    ```
 
+## Install as a systemd service
+
+On Linux with systemd, install Bun and run `bun install` as the user that will
+run the bridge. Then run:
+
+```sh
+sh service/install.sh
+```
+
+The installer uses sudo to install and enable the service, which runs as the
+invoking user. It creates `proxy.ts` from `src/index.ts` only when `proxy.ts`
+does not exist, and type-checks it and its imports before installing. The
+service uses the Bun executable found in your PATH and the current project
+directory, so reinstall it if either location changes.
+
+Configure `proxy.ts` for your Jellyfin server and devices before starting the
+service. The installer does not start it automatically:
+
+```sh
+sudo systemctl start jellyStreamBridge.service
+```
+
+The service will also start automatically on subsequent boots. After changing
+`proxy.ts`, rerun the installer to check it, then restart the service with
+`sudo systemctl restart jellyStreamBridge.service`.
+
 ## Credits
 Project is inspired by:
 https://github.com/Forward-Tonight7079/jellyfin-force-transcode

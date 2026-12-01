@@ -1,0 +1,15 @@
+[Unit]
+Description=Jellyfin Stream Bridge
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=@USER@
+WorkingDirectory="@DIRECTORY@"
+ExecStart="@BUN@" run "@PROXY@"
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
